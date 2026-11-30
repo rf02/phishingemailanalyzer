@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phishing Email Analyzer</title>
+<style>
+  /* Colors live here, so the whole look can be changed in one place */
+  :root { --bg:#f4f6f9; --card:#ffffff; --text:#1f2937; --muted:#6b7280; --line:#d1d5db; --soft:#f9fafb;
+          --blue:#2563eb; --low:#2e9e5b; --medium:#e0a100; --high:#e8630a; --critical:#d32f2f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f172a; --card:#1e293b; --text:#e5e7eb; --muted:#9ca3af; --line:#475569; --soft:#162033; }
+  }
+  body { margin:0; font-family:system-ui, Arial, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#111827; color:white; padding:20px 24px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:#9ca3af; font-size:14px; }
+  main { max-width:1100px; margin:20px auto; padding:0 16px; display:grid; grid-template-columns:5fr 6fr; gap:20px; }
+  @media (max-width:800px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border-radius:12px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.15); }
+  label { display:block; font-size:12px; font-weight:bold; color:var(--muted); margin:14px 0 4px; }
+  input, textarea, select { width:100%; box-sizing:border-box; padding:9px; font-size:15px; border:1px solid var(--line);
+                            border-radius:8px; background:var(--bg); color:var(--text); }
+  button { padding:10px 20px; margin:16px 8px 0 0; font-size:15px; font-weight:bold; border:0; border-radius:8px;
+           cursor:pointer; background:var(--line); color:var(--text); }
+  button.main { background:var(--blue); color:white; }
+  #score { font-size:52px; font-weight:bold; }
+  #score small { font-size:16px; font-weight:normal; color:var(--muted); }
+  #badge { color:white; font-weight:bold; padding:6px 16px; border-radius:8px; background:var(--line); }
+  .top { display:flex; justify-content:space-between; align-items:center; }
+  .gauge { height:16px; border-radius:8px; margin:12px 0 4px; overflow:hidden;
+           background:linear-gradient(90deg, #ddf1e4 25%, #fbf0cc 25% 50%, #fbdfc8 50% 75%, #f8d3d3 75%); }
+  #bar { height:100%; width:0; transition:width 0.7s; }
+  .scale { display:grid; grid-template-columns:repeat(4, 1fr); text-align:center; font-size:11px; color:var(--muted); }
+  #advice { font-weight:bold; margin:12px 0; }
+  #flags { background:var(--soft); border-radius:8px; padding:4px 14px 14px; max-height:480px; overflow:auto; }
+  .cat { font-size:12px; font-weight:bold; color:var(--muted); margin:14px 0 4px; }
+  .flag { margin:6px 0; }
+  .evidence { color:var(--muted); font-size:13px; word-break:break-word; }
+  .high { color:var(--critical); } .med { color:var(--medium); } .low { color:var(--low); }
+  .empty { color:var(--muted); text-align:center; padding:40px 10px; }
+  .note { font-size:12px; color:var(--muted); margin-top:12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛡 Phishing Email Analyzer</h1>
+  <p>Check an email for scam warning signs. Everything runs in your browser; nothing is uploaded.</p>
+</header>
+
+<main>
+  <!-- ========== THE FORM (left) ========== -->
+  <section class="card">
+    <label style="margin-top:0">UPLOAD A SAVED EMAIL (.eml FILE)</label>
+    <input type="file" id="emlfile" accept=".eml,message/rfc822">
+    <div id="headernote" class="note"></div>
+
+    <label>OR TRY A SAMPLE</label>
+    <select id="sample"></select>
+
+    <label>SENDER NAME</label>
+    <input id="name">
+    <label>SENDER EMAIL ADDRESS</label>
+    <input id="email">
+    <label>SUBJECT</label>
+    <input id="subject">
+    <label>EMAIL CONTENT</label>
+    <textarea id="content" rows="5"></textarea>
+    <label>LINKS (one per line)</label>
+    <textarea id="links" rows="3"></textarea>
+    <label>ATTACHMENT FILE NAMES (one per line)</label>
+    <textarea id="files" rows="2"></textarea>
+
+    <button class="main" onclick="analyze()">Analyze email</button>
+    <button onclick="clearForm()">Clear</button>
+  </section>
+
+  <!-- ========== THE RESULT (right) ========== -->
+  <section class="card">
+    <div class="top">
+      <div id="score"></div>
+      <div id="badge"></div>
+    </div>
+    <div class="gauge"><div id="bar"></div></div>
+    <div class="scale"><span>Low</span><span>Medium</span><span>High</span><span>Critical</span></div>
+    <div id="advice"></div>
+    <div id="flags"></div>
+    <div class="note">Heuristic tool, not a guarantee. When in doubt, contact the organization through its official website or app, never through links in the email.</div>
+  </section>
+</main>
+
+<script>
+// ============================================================
+// PART 1: LISTS THE TOOL CHECKS AGAINST (edit these freely)
+// ============================================================
+
+// Brand name -> its real website. Add more brands here.
+var BRANDS = {
+  paypal: "paypal.com",
+  microsoft: "microsoft.com",
+  google: "google.com",
+  amazon: "amazon.com",
+  netflix: "netflix.com",
+  dhl: "dhl.com",
+  gcash: "gcash.com",
+  shopee: "shopee.ph",
+  lazada: "lazada.com.ph",
+  bdo: "bdo.com.ph",
+  bpi: "bpi.com.ph",
+  spotify: "spotify.com"
+};
+
+var FREE_EMAIL = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com"];
+var BAD_ENDINGS = [".xyz", ".top", ".click", ".tk", ".icu", ".buzz"];
+var SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd"];
+
+var BAD_FILES = [".exe", ".scr", ".bat", ".js", ".vbs", ".ps1", ".msi", ".jar", ".lnk"];
+var MACRO_FILES = [".docm", ".xlsm", ".pptm"];
+var ARCHIVE_FILES = [".zip", ".rar", ".7z", ".iso"];
+
+// Suspicious phrases. If any word in a group appears, the group's points are added.
+var PHRASES = [
+  { name: "Urgency / pressure", points: 10,
+    words: ["urgent", "immediately", "act now", "final notice", "within 24 hours", "expires today", "limited time"] },
+  { name: "Threat about your account", points: 12,
+    words: ["account suspended", "account will be closed", "account has been locked", "unusual activity", "unauthorized", "will be deleted"] },
+  { name: "Asks for password or personal details", points: 20,
+    words: ["verify your", "confirm your", "your password", "your pin", "otp", "card number", "update your account"] },
+  { name: "Asks for money or gift cards", points: 18,
+    words: ["gift card", "wire transfer", "bitcoin", "processing fee", "refund", "pay now"] },
+  { name: "Prize or lottery bait", points: 15,
+    words: ["you won", "winner", "lottery", "congratulations", "claim your prize"] },
+  { name: "Generic greeting", points: 8,
+    words: ["dear customer", "dear user", "dear client", "valued customer", "dear member"] }
+];
+
+// ============================================================
+// PART 2: SMALL HELPER FUNCTIONS
+// ============================================================
+
+// Does this text end with any item in the list? (used for domains and file types)
+function endsWithAny(text, list) {
+  for (var i = 0; i < list.length; i++) {
+    if (text.endsWith(list[i])) return true;
+  }
+  return false;
+}
+
+// Turn look-alike numbers back into letters: "paypa1" becomes "paypal"
+function fixNumbers(text) {
+  return text.replace(/0/g, "o").replace(/1/g, "l").replace(/3/g, "e").replace(/5/g, "s");
+}
+
+// Is this domain the real website of the brand? (shopee.ph and mail.shopee.ph both count)
+function isRealDomain(domain, brand) {
+  var real = BRANDS[brand];
+  return domain === real || domain.endsWith("." + real);
+}
+
+// If the domain uses a brand name but is NOT the real site, return that brand.
+function findFakeBrand(domain) {
+  var cleaned = fixNumbers(domain.toLowerCase());
+  for (var brand in BRANDS) {
+    if (cleaned.indexOf(brand) !== -1 && !isRealDomain(domain, brand)) {
+      return brand;
+    }
+  }
+  return null;
+}
+
+// Get just the website part of a link: "https://a.com/x?y" becomes "a.com"
+function getHost(link) {
+  var host = link.toLowerCase().replace(/^[a-z]+:\/\//, "");
+  host = host.split("/")[0].split("?")[0];
+  if (host.indexOf("@") !== -1) host = host.split("@").pop();
+  return host.split(":")[0];
+}
+
+// Are these two domains unrelated? (mail.shop.com and shop.com count as the same)
+function differentSite(a, b) {
+  return !(a === b || a.endsWith("." + b) || b.endsWith("." + a));
+}
+
+// Make text safe to show on the page
+function safe(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Turn a text box into a clean list, one item per line
+function toLines(text) {
+  return text.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l !== ""; });
+}
+
+// ============================================================
+// PART 3: THE ANALYZER (finds the warning signs and adds points)
+// ============================================================
+
+function runChecks(name, email, subject, content, links, files, extra) {
+  var flags = [];
+
+  // Save one warning sign
+  function add(category, title, points, evidence) {
+    flags.push({ category: category, title: title, points: points, evidence: evidence });
+  }
+
+  email = email.toLowerCase().trim();
+  var domain = email.split("@")[1] || "";
+  var allText = (name + " " + subject + " " + content).toLowerCase();
+
+  // ----- Check 1: the sender -----
+  if (domain === "") {
+    add("Sender", "Email address looks invalid", 10, email);
+  } else {
+    var fake = findFakeBrand(domain);
+    if (fake) add("Sender", "Domain imitates the brand '" + fake + "'", 30, domain);
+
+    for (var brand in BRANDS) {
+      if (name.toLowerCase().indexOf(brand) !== -1 && !isRealDomain(domain, brand) && !fake) {
+        add("Sender", "Name says '" + brand + "' but the email is from " + domain, 25, name + " <" + email + ">");
+      }
+    }
+    if (FREE_EMAIL.indexOf(domain) !== -1 && /support|security|bank|billing|helpdesk|team/.test(name.toLowerCase())) {
+      add("Sender", "Official-sounding sender using a free email", 20, name + " <" + email + ">");
+    }
+    if (endsWithAny(domain, BAD_ENDINGS)) add("Sender", "Domain ending is often used by scammers", 10, domain);
+  }
+
+  // ----- Check 2: the words used -----
+  PHRASES.forEach(function (group) {
+    var found = group.words.filter(function (w) { return allText.indexOf(w) !== -1; });
+    if (found.length > 0) add("Message", group.name, group.points, found.join(", "));
+  });
+
+  // ----- Check 3: the links (also picks up links typed inside the content) -----
+  var inText = content.match(/(https?:\/\/|www\.)[^\s]+/gi) || [];
+  var allLinks = links.concat(inText).filter(function (l, i, list) { return list.indexOf(l) === i; });  // remove duplicates
+  var linkProblem = false;
+
+  allLinks.forEach(function (link) {
+    var host = getHost(link);
+    var before = flags.length;
+
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) add("Links", "Link goes to a raw IP address", 25, link);
+    if (link.split("/")[2] && link.split("/")[2].indexOf("@") !== -1) add("Links", "Link contains '@' to hide its real address", 20, link);
+    if (SHORTENERS.indexOf(host) !== -1) add("Links", "Shortened link hides the real address", 12, link);
+    if (link.toLowerCase().indexOf("http://") === 0) add("Links", "Link does not use HTTPS", 8, link);
+    if (endsWithAny(host, BAD_ENDINGS)) add("Links", "Link ending is often used by scammers", 10, host);
+
+    var fakeLink = findFakeBrand(host);
+    if (fakeLink) add("Links", "Link imitates the brand '" + fakeLink + "'", 30, link);
+
+    if (flags.length > before) linkProblem = true;
+  });
+
+  // ----- Check 3b: extra checks that only work with an uploaded .eml file -----
+  if (extra) {
+    var auth = extra.auth.toLowerCase();
+    if (/spf=fail\b/.test(auth)) add("Headers", "SPF check failed (server not allowed to send for this domain)", 15, "spf=fail");
+    else if (/spf=softfail/.test(auth)) add("Headers", "SPF check soft-failed", 8, "spf=softfail");
+    if (/dkim=fail\b/.test(auth)) add("Headers", "DKIM signature check failed (email may be forged or altered)", 15, "dkim=fail");
+    if (/dmarc=fail\b/.test(auth)) add("Headers", "DMARC check failed (sender is not who it claims)", 20, "dmarc=fail");
+    if (extra.replyTo && domain && differentSite(extra.replyTo, domain)) {
+      add("Headers", "Replies go to a different domain than the sender", 15, "From: " + domain + "  Reply-To: " + extra.replyTo);
+    }
+    if (extra.returnPath && domain && differentSite(extra.returnPath, domain)) {
+      add("Headers", "Return-Path domain differs from the sender", 5, "From: " + domain + "  Return-Path: " + extra.returnPath);
+    }
+    extra.mismatches.forEach(function (m) {
+      add("Links", "Link text shows one address but goes to another", 25, m);
+      linkProblem = true;
+    });
+  }
+
+  // ----- Check 4: the attachments -----
+  files.forEach(function (file) {
+    var f = file.toLowerCase();
+    if (/\.(pdf|docx?|xlsx?|jpg|png|txt)\.[a-z0-9]+$/.test(f)) add("Attachments", "Double file extension (disguised file)", 25, file);
+    if (endsWithAny(f, BAD_FILES)) add("Attachments", "Program or script attachment", 30, file);
+    else if (endsWithAny(f, MACRO_FILES)) add("Attachments", "Document with macros", 20, file);
+    else if (endsWithAny(f, ARCHIVE_FILES)) add("Attachments", "Compressed file attachment", 15, file);
+  });
+
+  // ----- Add up the score -----
+  var score = 0;
+  flags.forEach(function (flag) { score += flag.points; });
+
+  // Two warning signs together are worse than one, so raise the score.
+  var asksForInfo = flags.some(function (f) { return f.title.indexOf("password") !== -1; });
+  var fakeSender = flags.some(function (f) { return (f.category === "Sender" && f.points >= 25) || (f.category === "Headers" && f.points >= 15); });
+  if ((asksForInfo || fakeSender) && linkProblem) {
+    score = Math.max(score + 10, 60);
+  }
+
+  return { score: Math.min(score, 100), flags: flags };
+}
+
+// Turn the score into a level, a color and some advice
+function getLevel(score) {
+  if (score >= 75) return { name: "CRITICAL", color: "#d32f2f", advice: "Almost certainly phishing. Do not click, reply or open anything." };
+  if (score >= 50) return { name: "HIGH", color: "#e8630a", advice: "Likely phishing. Treat it as malicious and report it." };
+  if (score >= 25) return { name: "MEDIUM", color: "#e0a100", advice: "Suspicious. Check with the real company before acting." };
+  return { name: "LOW", color: "#2e9e5b", advice: "Few warning signs, but stay careful." };
+}
+
+// ============================================================
+// PART 4: THE PAGE (runs when you press the button)
+// ============================================================
+
+function analyze() {
+  // 1. Read what the user typed
+  var name = document.getElementById("name").value;
+  var email = document.getElementById("email").value;
+  var subject = document.getElementById("subject").value;
+  var content = document.getElementById("content").value;
+  var links = toLines(document.getElementById("links").value);
+  var files = toLines(document.getElementById("files").value);
+
+  // 2. Run the checks
+  var result = runChecks(name, email, subject, content, links, files, currentExtra);
+  var level = getLevel(result.score);
+
+  // 3. Show the score, level and gauge
+  document.getElementById("score").innerHTML = '<span style="color:' + level.color + '">' + result.score + "</span><small>/100</small>";
+  var badge = document.getElementById("badge");
+  badge.textContent = level.name;
+  badge.style.background = level.color;
+  var bar = document.getElementById("bar");
+  bar.style.background = level.color;
+  bar.style.width = result.score + "%";
+  var advice = document.getElementById("advice");
+  advice.textContent = level.advice;
+  advice.style.color = level.color;
+
+  // 4. Show every warning sign, grouped by category, biggest first
+  var html = "";
+  if (result.flags.length === 0) html = '<p class="low"><b>✔ No warning signs found.</b></p>';
+
+  ["Sender", "Headers", "Message", "Links", "Attachments"].forEach(function (category) {
+    var group = result.flags.filter(function (f) { return f.category === category; });
+    group.sort(function (x, y) { return y.points - x.points; });
+    if (group.length === 0) return;
+
+    html += '<div class="cat">' + category.toUpperCase() + "</div>";
+    group.forEach(function (f) {
+      var tag = f.points >= 20 ? ["high", "HIGH"] : f.points >= 10 ? ["med", "MED"] : ["low", "LOW"];
+      html += '<div class="flag"><b class="' + tag[0] + '">' + tag[1] + "</b> <b>+" + f.points + " " + safe(f.title) + "</b>" +
+              '<div class="evidence">Evidence: ' + safe(f.evidence) + "</div></div>";
+    });
+  });
+  document.getElementById("flags").innerHTML = html;
+}
+
+// Show the empty "nothing analyzed yet" state
+function showEmpty() {
+  document.getElementById("score").innerHTML = "--<small>/100</small>";
+  document.getElementById("badge").textContent = "NO RESULT";
+  document.getElementById("badge").style.background = "";
+  document.getElementById("bar").style.width = "0";
+  document.getElementById("advice").textContent = "";
+  document.getElementById("flags").innerHTML = '<div class="empty">Fill in the email details and press “Analyze email”, or load a sample.</div>';
+}
+
+// ============================================================
+// PART 5: SAMPLE EMAILS (pick one from the dropdown)
+// ============================================================
+
+var SAMPLES = {
+  "1. Normal email": ["Maria Santos", "maria@acmecorp.com", "Meeting notes", "Hi team, attached are Tuesday's notes.", "", "notes.pdf"],
+  "2. Suspicious attachment": ["HR Department", "hr@company-payroll.com", "Holiday schedule", "Please see attached and enable content.", "", "schedule.xlsm"],
+  "3. Fake IT helpdesk": ["IT Support Team", "it.helpdesk@gmail.com", "Mailbox almost full", "Dear customer, act now and upgrade your storage: https://bit.ly/mail-upgrade", "https://bit.ly/mail-upgrade", ""],
+  "4. Fake delivery notice": ["DHL Express", "delivery@dhl-parcel-track.top", "FINAL NOTICE: Package on hold", "Dear customer, pay the processing fee immediately or your parcel will be deleted.", "http://bit.ly/dhl-pay", "label.pdf.exe"]
+};
+
+var menu = document.getElementById("sample");
+menu.innerHTML = "<option value=''>Choose a sample...</option>";
+for (var title in SAMPLES) {
+  menu.innerHTML += "<option>" + title + "</option>";
+}
+
+menu.onchange = function () {
+  var s = SAMPLES[menu.value];
+  if (!s) return;
+  currentExtra = null;
+  document.getElementById("headernote").textContent = "";
+  var ids = ["name", "email", "subject", "content", "links", "files"];
+  for (var i = 0; i < ids.length; i++) document.getElementById(ids[i]).value = s[i];
+  analyze();
+};
+
+// ============================================================
+// PART 6: READING AN UPLOADED .eml FILE
+// An .eml file is a saved email: headers (hidden technical lines) + body.
+// ============================================================
+
+var currentExtra = null;   // header info from the last uploaded .eml (null when typing by hand)
+
+function decodeBytes(bytes, charset) {
+  try { return new TextDecoder(charset || "utf-8").decode(bytes); }
+  catch (e) { return new TextDecoder("utf-8").decode(bytes); }
+}
+
+function strToBytes(str) {
+  var b = new Uint8Array(str.length);
+  for (var i = 0; i < str.length; i++) b[i] = str.charCodeAt(i) & 255;
+  return b;
+}
+
+// Emails store text as base64 or quoted-printable. This turns it back into normal text.
+function decodeBody(text, encoding, charset) {
+  encoding = (encoding || "").toLowerCase().trim();
+  if (encoding === "base64") return decodeBytes(strToBytes(atob(text.replace(/\s+/g, ""))), charset);
+  if (encoding === "quoted-printable") {
+    var qp = text.replace(/=\n/g, "").replace(/=([0-9A-Fa-f]{2})/g, function (m, hex) {
+      return String.fromCharCode(parseInt(hex, 16));
+    });
+    return decodeBytes(strToBytes(qp), charset);
+  }
+  return text;
+}
+
+// Subjects and names can look like =?UTF-8?B?...?= . This turns them back into text.
+function decodeWords(s) {
+  s = s.replace(/\?=\s+=\?/g, "?==?");
+  return s.replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/g, function (m, charset, enc, t) {
+    try {
+      if (enc.toLowerCase() === "b") return decodeBytes(strToBytes(atob(t)), charset);
+      t = t.replace(/_/g, " ").replace(/=([0-9A-Fa-f]{2})/g, function (x, hex) { return String.fromCharCode(parseInt(hex, 16)); });
+      return decodeBytes(strToBytes(t), charset);
+    } catch (e) { return t; }
+  });
+}
+
+// Turn the header lines into an object: { from: "...", subject: "..." }
+function parseHeaders(block) {
+  var lines = block.replace(/\n[ \t]+/g, " ").split("\n");   // joins wrapped lines
+  var h = {};
+  lines.forEach(function (line) {
+    var i = line.indexOf(":");
+    if (i < 1) return;
+    var key = line.slice(0, i).trim().toLowerCase();
+    var value = line.slice(i + 1).trim();
+    h[key] = (h[key] === undefined) ? value : h[key] + " || " + value;
+  });
+  return h;
+}
+
+// Split an email (or one part of it) into headers and body at the first blank line
+function splitMessage(raw) {
+  var i = raw.indexOf("\n\n");
+  if (i === -1) return { headers: parseHeaders(raw), body: "" };
+  return { headers: parseHeaders(raw.slice(0, i)), body: raw.slice(i + 2) };
+}
+
+// Find something like boundary="abc" or filename="x.pdf" inside a header
+function getParam(header, name) {
+  var m = new RegExp(name + '\\s*=\\s*"?([^";]+)"?', "i").exec(header || "");
+  return m ? m[1].trim() : "";
+}
+
+// Walk through the email parts, collecting plain text, HTML and attachment names
+function walkPart(raw, out) {
+  var m = splitMessage(raw), h = m.headers;
+  var type = (h["content-type"] || "text/plain").toLowerCase();
+
+  if (type.indexOf("multipart/") === 0) {
+    var boundary = getParam(h["content-type"], "boundary");
+    if (!boundary) return;
+    var parts = m.body.split("--" + boundary);
+    for (var i = 1; i < parts.length; i++) {
+      if (parts[i].indexOf("--") === 0) break;           // end marker
+      walkPart(parts[i].replace(/^\n/, ""), out);
+    }
+    return;
+  }
+
+  var filename = getParam(h["content-disposition"], "filename") || getParam(h["content-type"], "name");
+  if (filename) { out.files.push(decodeWords(filename)); return; }
+
+  var text = decodeBody(m.body, h["content-transfer-encoding"], getParam(h["content-type"], "charset"));
+  if (type.indexOf("text/html") === 0) out.html += text;
+  else if (type.indexOf("text/plain") === 0) out.text += text;
+}
+
+// Remove HTML tags so we can read the words
+function stripHtml(html) {
+  return html.replace(/<(style|script)[\s\S]*?<\/\1>/gi, "")
+             .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi, "\n")
+             .replace(/<[^>]+>/g, " ")
+             .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+             .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n");
+}
+
+// "Name" <a@b.com>  ->  just the domain of the address (lowercase)
+function domainOf(text) {
+  var m = /<([^>]+)>/.exec(text || "");
+  var addr = (m ? m[1] : (text || "")).trim().toLowerCase();
+  return addr.indexOf("@") === -1 ? "" : addr.split("@")[1];
+}
+
+// Read a whole .eml and return everything the analyzer needs
+function parseEml(raw) {
+  raw = raw.replace(/\r\n/g, "\n");
+  var h = splitMessage(raw).headers;
+  var out = { text: "", html: "", files: [] };
+  walkPart(raw, out);
+
+  var from = decodeWords(h["from"] || "");
+  var nm = /^\s*"?([^"<]*?)"?\s*<([^>]+)>/.exec(from);
+  var content = (out.text || stripHtml(out.html)).trim();
+
+  // Collect links, and catch links whose visible text differs from where they really go
+  var links = [], mismatches = [];
+  var re = /<a\s[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, m;
+  while ((m = re.exec(out.html)) !== null) {
+    var href = m[1], shown = m[2].replace(/<[^>]+>/g, "").trim();
+    if (!/^https?:/i.test(href)) continue;
+    links.push(href);
+    var shownHost = getHost(shown), realHost = getHost(href);
+    if (shown.indexOf(" ") === -1 && shownHost.indexOf(".") !== -1 && differentSite(realHost, shownHost)) {
+      mismatches.push('Shows "' + shown + '" but goes to ' + href);
+    }
+  }
+
+  return {
+    name: nm ? nm[1].trim() : "",
+    email: nm ? nm[2].trim() : from.trim(),
+    subject: decodeWords(h["subject"] || ""),
+    content: content,
+    links: links.filter(function (l, i) { return links.indexOf(l) === i; }),
+    files: out.files,
+    extra: {
+      auth: (h["authentication-results"] || "") + " " + (h["received-spf"] || ""),
+      hasAuth: !!(h["authentication-results"] || h["received-spf"]),
+      replyTo: domainOf(h["reply-to"]),
+      returnPath: domainOf(h["return-path"]),
+      mismatches: mismatches
+    }
+  };
+}
+
+// When a file is chosen: read it, fill the form, and analyze
+document.getElementById("emlfile").onchange = function () {
+  var file = this.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var e = parseEml(reader.result);
+      document.getElementById("name").value = e.name;
+      document.getElementById("email").value = e.email;
+      document.getElementById("subject").value = e.subject;
+      document.getElementById("content").value = e.content;
+      document.getElementById("links").value = e.links.join("\n");
+      document.getElementById("files").value = e.files.join("\n");
+      currentExtra = e.extra;
+      document.getElementById("headernote").textContent = "Loaded " + file.name + ". " + (e.extra.hasAuth
+        ? "Header checks (SPF/DKIM/DMARC, Reply-To) were included."
+        : "No SPF/DKIM/DMARC results in this file, so only Reply-To and link checks were possible.");
+      analyze();
+    } catch (err) {
+      alert("Sorry, this file could not be read as an email.");
+    }
+  };
+  reader.readAsText(file);
+};
+
+function clearForm() {
+  ["name", "email", "subject", "content", "links", "files"].forEach(function (id) { document.getElementById(id).value = ""; });
+  document.getElementById("emlfile").value = "";
+  document.getElementById("headernote").textContent = "";
+  document.getElementById("sample").value = "";
+  currentExtra = null;
+  showEmpty();
+}
+
+showEmpty();
+</script>
+</body>
+</html>

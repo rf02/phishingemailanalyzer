@@ -1,0 +1,21 @@
+From: "Shopee" <noreply@shopee.ph>
+To: juan@example.com
+Reply-To: <support@shopee.ph>
+Subject: 11.11 Sale starts today!
+Authentication-Results: mx.example.com; spf=pass; dkim=pass; dmarc=pass
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUT"
+
+--OUT
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=UTF-8
+
+Hi Juan, check out the 11.11 deals at https://shopee.ph/sale
+--ALT
+Content-Type: text/html; charset=UTF-8
+
+<p>Hi Juan, check out the <a href="https://shopee.ph/sale">shopee.ph/sale</a></p>
+--ALT--
+--OUT--

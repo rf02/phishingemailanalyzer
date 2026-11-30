@@ -1,0 +1,26 @@
+From: "Maria Santos" <maria.santos@acmecorp.com>
+To: team@acmecorp.com
+Subject: Meeting notes from Tuesday
+Authentication-Results: mx.example.com; spf=pass; dkim=pass; dmarc=pass
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUT"
+
+--OUT
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=UTF-8
+
+Hi team,
+
+Attached are the notes from Tuesday. Let me know if I missed anything.
+
+Maria
+--ALT--
+--OUT
+Content-Type: application/octet-stream; name="notes.pdf"
+Content-Disposition: attachment; filename="notes.pdf"
+Content-Transfer-Encoding: base64
+
+VEVTVCBGSUxF
+--OUT--

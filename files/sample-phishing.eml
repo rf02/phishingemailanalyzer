@@ -1,0 +1,30 @@
+From: "PayPal Security" <service@paypa1-secure.top>
+To: you@example.com
+Reply-To: <collect@mailbox-helper.xyz>
+Return-Path: <bounce@mailer-x1.ru>
+Subject: =?UTF-8?B?VVJHRU5UOiBZb3VyIGFjY291bnQgaGFzIGJlZW4gc3VzcGVuZGVk?=
+Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=mailer-x1.ru; dkim=none; dmarc=fail header.from=paypa1-secure.top
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUTER123"
+
+--OUTER123
+Content-Type: multipart/alternative; boundary="ALT456"
+
+--ALT456
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Dear customer,=0A=0AWe detected unauthorized activity. Verify your password=
+ within 24 hours or your account will be closed.=0A=0Ahttp://paypa1-secure.top/login
+--ALT456
+Content-Type: text/html; charset=UTF-8
+
+<p>Dear customer,</p><p><a href="http://paypa1-secure.top/login">www.paypal.com/verify</a></p>
+--ALT456--
+--OUTER123
+Content-Type: application/octet-stream; name="invoice.pdf.exe"
+Content-Disposition: attachment; filename="invoice.pdf.exe"
+Content-Transfer-Encoding: base64
+
+TVqQAAMAAAAEAAAA
+--OUTER123--

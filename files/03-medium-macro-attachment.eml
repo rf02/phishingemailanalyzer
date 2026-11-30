@@ -1,0 +1,22 @@
+From: "HR Department" <hr@company-payroll.com>
+To: team@example.com
+Subject: Updated holiday schedule
+Authentication-Results: mx.example.com; spf=softfail; dkim=none; dmarc=none
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUT"
+
+--OUT
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=UTF-8
+
+Hi team, please see attached and enable content to view the schedule.
+--ALT--
+--OUT
+Content-Type: application/octet-stream; name="schedule.xlsm"
+Content-Disposition: attachment; filename="schedule.xlsm"
+Content-Transfer-Encoding: base64
+
+VEVTVCBGSUxF
+--OUT--

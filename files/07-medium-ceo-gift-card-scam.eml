@@ -1,0 +1,11 @@
+From: "John Reyes (CEO)" <john.reyes.ceo@gmail.com>
+To: finance@example.com
+Reply-To: <j.reyes.private@mail-helper.xyz>
+Subject: Urgent request
+Authentication-Results: mx.example.com; spf=pass; dkim=none; dmarc=none
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+Hi, I am in a meeting and cannot talk. I need you to buy gift cards for a client. Do this immediately and send me the codes.
+
+John

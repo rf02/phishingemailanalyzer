@@ -1,0 +1,11 @@
+From: "IT Support Team" <it.helpdesk@gmail.com>
+To: you@example.com
+Subject: Mailbox storage almost full
+Authentication-Results: mx.example.com; spf=pass; dkim=pass; dmarc=pass
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+
+Dear customer,
+
+Your mailbox is almost full. Act now and click here to upgrade your storage:
+https://bit.ly/mail-upgrade

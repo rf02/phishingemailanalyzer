@@ -1,0 +1,23 @@
+From: "GCash Support" <gcash.support.ph@gmail.com>
+To: you@example.com
+Reply-To: <claims@gcash-help.xyz>
+Subject: Your GCash refund is pending
+Authentication-Results: mx.example.com; spf=pass; dkim=fail; dmarc=fail
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUT"
+
+--OUT
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=UTF-8
+
+Hello valued customer,
+
+We found a refund of PHP 2,450 waiting for you. Please confirm your account details here: https://gcash-refund.top/claim
+--ALT
+Content-Type: text/html; charset=UTF-8
+
+<p>Hello valued customer, we found a refund. <a href="https://gcash-refund.top/claim">www.gcash.com/refund</a></p>
+--ALT--
+--OUT--

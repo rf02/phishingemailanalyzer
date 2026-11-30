@@ -1,0 +1,26 @@
+From: "DHL Express" <delivery@dhl-parcel-track.top>
+To: you@example.com
+Return-Path: <bounce@mailer-x1.ru>
+Subject: =?UTF-8?B?RklOQUwgTk9USUNFOiBQYWNrYWdlIG9uIGhvbGQ=?=
+Authentication-Results: mx.example.com; spf=fail; dkim=none; dmarc=fail
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="OUT"
+
+--OUT
+Content-Type: multipart/alternative; boundary="ALT"
+
+--ALT
+Content-Type: text/plain; charset=UTF-8
+
+Dear customer,
+
+Your parcel is on hold. Pay the processing fee immediately or it will be deleted. See attached label.
+http://bit.ly/dhl-pay
+--ALT--
+--OUT
+Content-Type: application/octet-stream; name="label.pdf.exe"
+Content-Disposition: attachment; filename="label.pdf.exe"
+Content-Transfer-Encoding: base64
+
+VEVTVCBGSUxF
+--OUT--
